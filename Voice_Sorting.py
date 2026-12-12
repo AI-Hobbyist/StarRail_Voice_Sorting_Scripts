@@ -12,7 +12,6 @@ from os import cpu_count
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 ROOT = Path(__file__).resolve().parent
 TOOLS = ROOT / 'tools'
 LANG = {'CHS': '中文 - Chinese', 'JP': '日语 - Japanese', 'EN': '英语 - English', 'KR': '韩语 - Korean'}
@@ -76,26 +75,17 @@ def transcode(wems: Path, wav: Path, dry: bool) -> Counter[str]:
                 result[status] += 1
     return result
 
-def text(value: Any) -> str:
-    return '' if pd.isna(value) else str(value)
-
 def safe(value: str, fallback: str) -> str:
     return INVALID.sub('_', value).strip().rstrip('.') or fallback
 
 def clean(value: str) -> str:
     return html.unescape(TAG.sub('', value)).replace('\n', ' ').strip()
 
-def read_index(path: Path) -> list[dict[str, Any]]:
-    frame = pd.read_excel(path, dtype=object).fillna('')
-    battle = '是否为战斗语音' if '是否为战斗语音' in frame.columns else None
-    result = []
-    for _, r in frame.iterrows():
-        get = lambda i: text(r.iloc[i]) if i < len(r) else ''
-        result.append({'hash': get(0), 'file': get(1), 'character': get(2), 'label': get(3), 'battle': bool(battle and text(r[battle]).lower() == 'true')})
-    return result
+def read_index(path: Path) -> dict[str, dict[str, Any]]:
+    return json.loads(path.read_text(encoding='utf-8'))
 
 def sorting_plan(
-    rows: list[dict[str, Any]],
+    rows: dict[str, dict[str, Any]],
     source: Path,
     output: Path,
     language: str,
@@ -104,7 +94,7 @@ def sorting_plan(
     stats = Counter()
     seen = set()
     base = output / LANG[language]
-    for row in rows:
+    for key, row in rows.items():
         speaker = safe(TAG.sub('', row['character']), '#Unknown')
         if row['battle']:
             match = re.search('_(\\d+)$', row['file'])
@@ -115,10 +105,7 @@ def sorting_plan(
             src = source / f'{media}.wav'
             dst = base / speaker / '战斗语音 - Battle' / f"{safe(row['file'], 'battle')}.wav"
         else:
-            if not row['hash']:
-                stats['normal_missing_hash'] += 1
-                continue
-            src = source / f"{row['hash']}.wav"
+            src = source / f'{key}.wav'
             dst = base / speaker / f"{safe(row['file'], 'voice')}.wav"
         if dst not in seen:
             plan.append((src, dst, clean(row['label'])))
@@ -191,7 +178,7 @@ def main() -> None:
         a.wem.mkdir(parents=True, exist_ok=True)
         print('解包 PCK', unpack(a.pck, a.wem))
     print('转码', dict(transcode(a.wem, a.wav, a.dry_run)))
-    index = a.index or ROOT / 'Indexs' / f'{lang}.xlsx'
+    index = a.index or ROOT / 'Indexs' / f'{lang}.json'
     plan, pre = sorting_plan(
         read_index(index),
         a.wav,

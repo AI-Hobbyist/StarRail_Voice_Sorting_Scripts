@@ -28,9 +28,11 @@ Data/
   second_sorted/        # 最终分类结果
   Sorted.json           # 普通语音二次分类规则
 Indexs/
-  CHS.xlsx EN.xlsx JP.xlsx KR.xlsx
+  CHS.json EN.json JP.json KR.json
 数据统计_模板.xlsx
 ```
+
+整理脚本读取 JSON 对象，主键优先使用语音哈希，缺失时使用文件名。每项保留文件名 `file`、角色 `character`、语音文本 `label`，省略数据来源。战斗语音列有值时 `battle` 为 `true`，空白时为 `false`。原 XLSX 保留供核对。
 
 battle 语音在索引中使用 `AudioEvent_MediaID` 文件名。转码后其来源文件为 `MediaID.wav`，与普通语音统一放在 `Data/wav/`。
 
@@ -46,7 +48,7 @@ python .\Voice_Sorting.py -l CHS --skip-unpack --dry-run
 
 ```powershell
 python .\Voice_Sorting.py -l CHS --skip-unpack --dry-run `
-  --index "..\Indexs\CHS.xlsx"
+  --index "..\Indexs\CHS.json"
 ```
 
 ## 完整处理流程
@@ -55,7 +57,7 @@ python .\Voice_Sorting.py -l CHS --skip-unpack --dry-run `
 python .\Voice_Sorting.py -l CHS
 ```
 
-该命令依次执行：PCK 解包、递归 WEM 转 WAV、按 XLSX 整理、二次分类、清理 LAB 中的 HTML 标签。
+该命令依次执行：PCK 解包、递归 WEM 转 WAV、按 JSON 整理、二次分类、清理 LAB 中的 HTML 标签。
 
 常用参数：
 
