@@ -7,7 +7,6 @@
 - `Voice_Sorting.py`：统一处理流程：解包、转码、整理、二次分类、清理标签。
 - `6_Merge_Language_Xlsx.py`：独立合并同语言索引 XLSX。
 - `7_Statistics.py`：独立生成数据统计 XLSX。
-- `Deprecated/`：旧分步脚本备份，不再作为推荐入口。
 
 ## 安装
 

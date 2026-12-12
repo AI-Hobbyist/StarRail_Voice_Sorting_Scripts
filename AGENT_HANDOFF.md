@@ -1,6 +1,6 @@
 # JSON 语音索引迁移 · COMPLETED
 
-main 分支。迁移提交 c92a749 已推送。本次格式化四份 Indexs/*.json，按用户要求仅从 Git 移除对应 XLSX，本地保留，更新 README.md。随本记录提交并推送 origin/main。已有 Deprecated 删除、.codegraph/、本地 XLSX 和 build.log 不纳入提交。
+main 分支。迁移 c92a749 和格式化 558c6a9 已推送。本次提交 Deprecated/ 下六个旧脚本的删除，并同步移除 README.md 中的备份说明。PASS — 现有 Python 脚本未引用这些文件。提交后推送 origin/main，无后续步骤。.codegraph/、本地 XLSX 和 build.log 保持未跟踪。
 
 PASS — 两空格缩进，回读比对全部 372,543 条记录，值、类型和顺序均未变化。无需后续操作。
 
