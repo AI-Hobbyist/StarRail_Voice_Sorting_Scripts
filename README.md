@@ -32,7 +32,7 @@ Indexs/
 数据统计_模板.xlsx
 ```
 
-整理脚本读取 JSON 对象，主键优先使用语音哈希，缺失时使用文件名。每项保留文件名 `file`、角色 `character`、语音文本 `label`，省略数据来源。战斗语音列有值时 `battle` 为 `true`，空白时为 `false`。原 XLSX 保留供核对。
+整理脚本读取 JSON 对象，主键优先使用语音哈希，缺失时使用文件名。每项保留文件名 `file`、角色 `character`、语音文本 `label`，省略数据来源。战斗语音列有值时 `battle` 为 `true`，空白时为 `false`。仓库仅提供 JSON 索引。
 
 battle 语音在索引中使用 `AudioEvent_MediaID` 文件名。转码后其来源文件为 `MediaID.wav`，与普通语音统一放在 `Data/wav/`。
 
