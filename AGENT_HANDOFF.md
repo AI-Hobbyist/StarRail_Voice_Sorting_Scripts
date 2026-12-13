@@ -7,3 +7,7 @@ PASS — 两空格缩进，回读比对全部 372,543 条记录，值、类型�
 PASS — 372,543 条记录转换并回读一致，各语言主键唯一，各有 2,528 条战斗语音。四语言 --skip-unpack --dry-run 各匹配两份临时 WAV，未生成整理目录。详见本地 build.log。
 
 没有剩余迁移步骤。未验证完整游戏音频，若需核对实际覆盖率，将音频放入 Data/wav 后运行 python Voice_Sorting.py -l CHS --skip-unpack --dry-run。独立的 XLSX 合并器仍输出 XLSX。
+
+## StarRail 4.5 incremental index - COMPLETED locally
+main, local commit only. DO NOT PUSH until 4.7 is complete. Indexs/{CHS,JP,EN,KR}.json plus this record. PASS git diff --check, old values/order preserved and merged JSON read back. 3370 additions per language (56 battle), 386023 total. Existing untracked .codegraph and build.log excluded.
+Source and log in Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.5 and 3.1/build.log. 2468/2468 battle events each. Four shared himekonova keys with identical text but different avatar forms were deduplicated in memory by mar7th/danheng base character before building. Generator unchanged and may reject those keys again. Old keys always win. Next milestone when requested: merge 4.6 against this local commit, then 4.7 before pushing.
