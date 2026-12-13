@@ -1,73 +1,52 @@
 # StarRail Voice Sorting Scripts
 
-星穹铁道语音的解包、转码、整理、分类、标签清理和数据统计工具。
+从星穹铁道的本地 PCK 和仓库中的四语索引，直接导出 FLAC 及同名 UTF-8 台本。按语言、角色或 NPC 和语音类型分目录。
 
-## 脚本
+## 安装与运行
 
-- `Voice_Sorting.py`：统一处理流程：解包、转码、整理、二次分类、清理标签。
-- `6_Merge_Language_Xlsx.py`：独立合并同语言索引 XLSX。
-- `7_Statistics.py`：独立生成数据统计 XLSX。
-
-## 安装
+在 Windows 上使用 Python 3.10 或更高版本。脚本使用 Python 标准库和 tqdm。解码与转码调用仓库 `tools` 下的 vgmstream 和 FFmpeg。统计与合并工具的依赖也列在 requirements.txt 中。
 
 ```powershell
-python -m pip install -r .\requirements.txt
+python -m pip install tqdm
+python .\Voice_Sorting.py --pck-dir ".\test_pck" --lang CHS EN JP KR --output ".\Data\acceptance" -j 12
 ```
 
-项目自带以下工具，无需单独安装：`quickbms.exe`、`wwise_pck_extractor.bms`、`vgmstream-cli.exe`。
+| 参数 | 用法 |
+|---|---|
+| `--pck-dir`、`--audio` | 必填。递归扫描指定目录中的 .pck，支持直接传入单语言文件夹或下载根目录。 |
+| `--lang` | 仅支持 CHS、EN、JP、KR，用空格分隔。省略时自动识别目录。平铺且无语言标识的目录必须指定一种语言。 |
+| `--output`、`-o` | 必填。不同版本请使用不同输出目录。 |
+| `--jobs`、`-j` | 正整数，默认使用 CPU 逻辑核心数。脚本不设上限，实际并发受系统资源限制。 |
 
-## 目录约定
+语言目录可使用 `Chinese(PRC)`、`English`、`Japanese`、`Korean` 或索引语言代码。仅处理选定语言目录中的 PCK。没有语言标记的同级公共包会被排除。
 
-```text
-Data/
-  pcks/                 # 待解包的 PCK
-  raw/                  # 解包后的 WEM；支持 chinese(prc) 等子目录
-  wav/                  # 平铺的普通 WEM 转码输出：<哈希>.wav
-  sorted/               # 第一次按角色整理的中间结果
-  second_sorted/        # 最终分类结果
-  Sorted.json           # 普通语音二次分类规则
-Indexs/
-  CHS.json EN.json JP.json KR.json
-数据统计_模板.xlsx
-```
+## 整理规则
 
-整理脚本读取 JSON 对象，主键优先使用语音哈希，缺失时使用文件名。每项保留文件名 `file`、角色 `character`、语音文本 `label`，省略数据来源。战斗语音列有值时 `battle` 为 `true`，空白时为 `false`。仓库仅提供 JSON 索引。
+- 普通语音使用索引键匹配外部 WEM。战斗语音按 `file` 末尾的 MediaID 匹配 PCK 媒体表与内嵌 BNK。只找到预加载片段时记录日志并跳过。同一 ID 有冲突的完整音频时停止并报告来源。
+- 沿用 `Data/Sorted.json` 的角色修正。输出名使用索引中的 `file`，同目录重名时追加双下划线与索引键。普通台词直接放入角色目录。
+- 分类按下表从上到下匹配。每对文件直接写入最终目录，不需要额外运行二次整理脚本。
 
-battle 语音在索引中使用 `AudioEvent_MediaID` 文件名。转码后其来源文件为 `MediaID.wav`，与普通语音统一放在 `Data/wav/`。
+| 角色下的子目录 | 判断条件 |
+|---|---|
+| 战斗语音 - Battle | `battle=true` 优先。为 false 时不会因 battle、life 字样或旧路由归入战斗。 |
+| 其它语音 - Others | 清理后仅有符号、标点或空白 |
+| 众人对话 - Together | 文件名含 together 或已有对应路由 |
+| 多人对话 - Conversation | 文件名含 fetter、台词含角色名加冒号，或已有对应路由 |
+| 带变量语音 - Placeholder | 含 `{NICKNAME}`、`{M#…}`、`{F#…}`、`{TEXTJOIN#…}` 等占位符 |
+| 怪物语音 - Monster | 文件名含 monster 或已有对应路由 |
 
-## 先执行 dry-run
+整理前去除颜色、字号、斜体、unbreak 等标签。删除 HTML 注音旁注及星铁 `{RUBY_B#注音}正文{RUBY_E#}` 的注音标记，保留正文。原始 JSON 不变。
 
-不会解包、转码、复制、移动或创建整理结果，仅检查输入和目标路径：
+## 进度与续跑
 
-```powershell
-python .\Voice_Sorting.py -l CHS --skip-unpack --dry-run
-```
-
-若索引不在当前 `Indexs`，可明确指定：
-
-```powershell
-python .\Voice_Sorting.py -l CHS --skip-unpack --dry-run `
-  --index "..\Indexs\CHS.json"
-```
-
-## 完整处理流程
-
-```powershell
-python .\Voice_Sorting.py -l CHS
-```
-
-该命令依次执行：PCK 解包、递归 WEM 转 WAV、按 JSON 整理、二次分类、清理 LAB 中的 HTML 标签。
-
-常用参数：
-
-- `--skip-unpack`：跳过 PCK 解包，只处理已有 WEM。
-- `--mode cp|mv`：整理时复制或移动 WAV，默认 `cp`。
-- `--wem`、`--wav`：覆盖 WEM 输入与 WAV 输出目录。
-- `--final`：覆盖最终分类输出目录。
+- 每批最多 256 条。多进程提取 WEM、解码和 FLAC 等级 12 转码。扫描、核对输出、解包、转码和整理有独立的 tqdm 进度条。
+- 输出目录的 `.wem-*` 为临时目录。转码成功后删除对应的临时 WEM 和 WAV，正常退出时清理临时目录。
+- 相同输出路径已有 FLAC 通过文件头和大小基本检查，且台本与清理结果一致时跳过。若旧台本与原始索引一致且只需去标签，则只更新台本。此检查不验证全部音频数据。
+- `sort.log` 追加每批进度、分类统计、预加载片段、台本清理内容及错误。各语言的 `*_missing.json` 保存未匹配的索引键。使用少量 PCK 测试时未匹配数会较多。
 
 ## 生成数据统计
 
-整理完成后，用独立工具 `7_Statistics.py` 从 `Data/second_sorted` 生成按角色和类别的语音数量、标注数量与总时长统计：
+独立工具 `7_Statistics.py` 目前统计 WAV 数据集。新整理脚本输出 FLAC，请勿用此工具核对 FLAC 的文件数与时长。
 
 ```powershell
 python .\7_Statistics.py -l CHS `

@@ -1,193 +1,482 @@
-"""Self-contained Star Rail voice pipeline: unpack, transcode, sort, classify, clean."""
-from __future__ import annotations
+"""Export indexed Star Rail PCK voices as FLAC + UTF-8 LAB pairs."""
+
 import argparse
 import html
 import json
+import logging
 import re
-import shutil
+import struct
 import subprocess
+import sys
+import tempfile
 from collections import Counter, defaultdict
+from functools import partial
 from multiprocessing import Pool
 from os import cpu_count
 from pathlib import Path
-from typing import Any
 
+from tqdm import tqdm
+
+logger = logging.getLogger(__name__)
+progress = partial(tqdm, file=sys.stdout, dynamic_ncols=True)
 ROOT = Path(__file__).resolve().parent
-TOOLS = ROOT / 'tools'
-LANG = {'CHS': '中文 - Chinese', 'JP': '日语 - Japanese', 'EN': '英语 - English', 'KR': '韩语 - Korean'}
-INVALID = re.compile('[<>:"/\\\\|?*]')
-TAG = re.compile('<.*?>')
+TOOLS = ROOT / "tools"
+LANG = {
+    "CHS": "中文 - Chinese",
+    "EN": "英语 - English",
+    "JP": "日语 - Japanese",
+    "KR": "韩语 - Korean",
+}
+ALIASES = {
+    "CHS": ("chs", "chinese", "chinese(prc)", "chinese (prc)"),
+    "EN": ("en", "english", "english(us)", "english (us)"),
+    "JP": ("jp", "japanese"),
+    "KR": ("kr", "korean"),
+}
+BATTLE = "战斗语音 - Battle"
+OTHERS = "其它语音 - Others"
+TOGETHER = "众人对话 - Together"
+CONVERSATION = "多人对话 - Conversation"
+PLACEHOLDER = "带变量语音 - Placeholder"
+MONSTER = "怪物语音 - Monster"
+BATCH = 256
+VARIABLE = re.compile(r"\{[^{}]+\}|%(?:\d+\$)?[sdif]|\$[A-Za-z_]\w*")
+MARKUP = re.compile(
+    r"</?(?:color|size|ruby|rt|i|b|u|s|strong|em|span|font|unbreak)(?:[=\s][^>]*)?/?>",
+    re.IGNORECASE,
+)
+BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
+RUBY = re.compile(r"<ruby(?:\s[^>]*)?>(.*?)</ruby\s*>", re.IGNORECASE | re.DOTALL)
+ANNOTATION = re.compile(r"<(rt|rp)(?:\s[^>]*)?>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
 
-def find_wems(root: Path) -> list[Path]:
-    return sorted(
-        path
-        for path in root.rglob('*')
-        if path.is_file() and path.suffix.lower() == '.wem'
-    )
 
-def wav_path(wem: Path, wav: Path) -> Path:
-    return wav / f'{wem.stem}.wav'
+def clean_text(text):
+    text = html.unescape(text)
+    text = re.sub(r"\{RUBY_[BE]#[^{}]*\}", "", text)
+    text = text.replace("\\n", "\n")
+    text = RUBY.sub(lambda match: ANNOTATION.sub("", match[1]).strip(), text)
+    text = ANNOTATION.sub("", text)
+    return MARKUP.sub("", BREAK.sub("\n", text))
 
-def unpack(pcks: Path, wems: Path) -> int:
-    files = sorted(pcks.rglob('*.pck'))
-    for item in files:
-        subprocess.run(
-            [
-                str(TOOLS / 'quickbms.exe'),
-                '-q',
-                '-k',
-                str(TOOLS / 'wwise_pck_extractor.bms'),
-                str(item),
-                str(wems),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    return len(files)
 
-def _convert(job: tuple[Path, Path]) -> str:
-    source, dest = job
-    if dest.is_file():
-        return 'existing'
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run(
-        [str(TOOLS / 'vgmstream-cli.exe'), '-o', str(dest), str(source)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return 'converted' if done.returncode == 0 and dest.is_file() else 'failed'
+def destination(row, routes):
+    stem = safe_name(row["file"])
+    route = routes.get(stem + ".lab", "").replace("\\", "/")
+    corrected, _, manual = route.partition("/")
+    speaker = safe_name(corrected or clean_text(row["character"]).strip() or "#Unknown")
+    label = clean_text(row["label"])
+    name = stem.casefold()
+    if not isinstance(row["battle"], bool):
+        raise TypeError(f"Invalid battle flag for {stem}")
+    if row["battle"]:
+        group = BATTLE
+    elif not any(ch.isalnum() for ch in label):
+        group = OTHERS
+    elif manual == TOGETHER or "together" in name:
+        group = TOGETHER
+    elif (
+        manual == CONVERSATION
+        or "fetter" in name
+        or speaker + "：" in label
+        or speaker + ":" in label
+    ):
+        group = CONVERSATION
+    elif VARIABLE.search(label):
+        group = PLACEHOLDER
+    elif manual == MONSTER or "monster" in name:
+        group = MONSTER
+    else:
+        group = ""
+    return Path(speaker) / group / (stem + ".wem")
 
-def transcode(wems: Path, wav: Path, dry: bool) -> Counter[str]:
-    files = find_wems(wems)
-    jobs = [(p, wav_path(p, wav)) for p in files]
-    names = defaultdict(list)
-    for source, dest in jobs:
-        names[dest].append(source)
-    bad = [(dest, items) for dest, items in names.items() if len(items) > 1]
-    if bad:
-        raise RuntimeError(f'平铺 WAV 同名冲突：{bad[0][0].name}')
-    result = Counter(wem_files=len(files), planned_wavs=len(jobs), nested_wems=sum((p.parent != wems for p in files)))
-    if not dry and jobs:
-        with Pool(cpu_count() or 1) as pool:
-            for status in pool.imap_unordered(_convert, jobs):
-                result[status] += 1
-    return result
 
-def safe(value: str, fallback: str) -> str:
-    return INVALID.sub('_', value).strip().rstrip('.') or fallback
+def safe_name(name):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).rstrip(" .")
+    if not name:
+        raise ValueError("Empty or unsafe speaker name")
+    if re.fullmatch(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?", name, re.IGNORECASE):
+        name = "_" + name
+    return name
 
-def clean(value: str) -> str:
-    return html.unescape(TAG.sub('', value)).replace('\n', ' ').strip()
 
-def read_index(path: Path) -> dict[str, dict[str, Any]]:
-    return json.loads(path.read_text(encoding='utf-8'))
+def read_exact(stream, size):
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError(f"Short read in {stream.name}")
+    return data
 
-def sorting_plan(
-    rows: dict[str, dict[str, Any]],
-    source: Path,
-    output: Path,
-    language: str,
-    ) -> tuple[list[tuple[Path, Path, str]], Counter[str]]:
-    plan = []
-    stats = Counter()
-    seen = set()
-    base = output / LANG[language]
-    for key, row in rows.items():
-        speaker = safe(TAG.sub('', row['character']), '#Unknown')
-        if row['battle']:
-            match = re.search('_(\\d+)$', row['file'])
-            if not match:
-                stats['battle_missing_media'] += 1
-                continue
-            media = match.group(1)
-            src = source / f'{media}.wav'
-            dst = base / speaker / '战斗语音 - Battle' / f"{safe(row['file'], 'battle')}.wav"
+
+def bank_media(stream, start, length, wanted):
+    stream.seek(start)
+    end = start + length
+    entries = []
+    payload = None
+    while stream.tell() < end:
+        tag, size = struct.unpack("<4sI", read_exact(stream, 8))
+        stop = stream.tell() + size
+        if stop > end:
+            raise ValueError(f"Invalid BNK chunk in {stream.name}")
+        if tag == b"DIDX":
+            entries = list(struct.iter_unpack("<3I", read_exact(stream, size)))
+        elif tag == b"DATA":
+            payload = stream.tell(), size
+        stream.seek(stop)
+    for media, offset, size in entries:
+        if media in wanted:
+            if not payload or offset + size > payload[1]:
+                raise ValueError(f"Invalid bank media {media} in {stream.name}")
+            for key in wanted[media]:
+                yield key, payload[0] + offset, size
+
+
+def folder_language(value):
+    for code, names in ALIASES.items():
+        if value.casefold() in names:
+            return code
+    return value.upper()
+
+
+def language_table(data):
+    (count,) = struct.unpack_from("<I", data)
+    result = {}
+    for i in range(count):
+        offset, number = struct.unpack_from("<II", data, 4 + 8 * i)
+        raw = data[offset:]
+        if raw[1:2] == b"\0":
+            name = raw[: len(raw) // 2 * 2].decode("utf-16-le").split("\0", 1)[0]
         else:
-            src = source / f'{key}.wav'
-            dst = base / speaker / f"{safe(row['file'], 'voice')}.wav"
-        if dst not in seen:
-            plan.append((src, dst, clean(row['label'])))
-            seen.add(dst)
-    return (plan, stats)
-
-def execute(plan: list[tuple[Path, Path, str]], mode: str, dry: bool) -> Counter[str]:
-    result = Counter()
-    for src, dst, label in plan:
-        if not src.is_file():
-            result['missing_source'] += 1
-            continue
-        result['matched_source'] += 1
-        if dry:
-            continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst) if mode == 'cp' else shutil.move(src, dst)
-        dst.with_suffix('.lab').write_text(label, encoding='utf-8')
-        result['written'] += 1
+            name = raw.split(b"\0", 1)[0].decode("utf8")
+        result[number] = folder_language(name)
     return result
 
-def classify(source: Path, target: Path, language: str, routes: dict[str, str], dry: bool) -> Counter[str]:
-    result = Counter()
-    base = source / LANG[language]
-    if not base.is_dir():
-        return result
-    for lab in base.rglob('*.lab'):
-        wav = lab.with_suffix('.wav')
-        rel = lab.relative_to(base)
-        category = routes.get(lab.name)
-        dst = target / LANG[language] / (Path(category) / lab.name if category else rel)
-        if not wav.is_file():
-            result['missing_wav'] += 1
-            continue
-        result['planned'] += 1
-        if not dry:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(lab, dst)
-            shutil.move(wav, dst.with_suffix('.wav'))
-            result['moved'] += 1
-    return result
 
-def clean_labels(root: Path, dry: bool) -> Counter[str]:
-    result = Counter()
-    for lab in root.rglob('*.lab'):
-        before = lab.read_text(encoding='utf-8')
-        after = clean(before)
-        if before != after:
-            result['html_labels'] += 1
-            if not dry:
-                lab.write_text(after, encoding='utf-8')
-    return result
+def entries(stream, length, external=False):
+    if not length:
+        return
+    (count,) = struct.unpack("<I", read_exact(stream, 4))
+    if not count and length == 4:
+        return
+    if not count or length - 4 not in (count * 20, count * 24):
+        raise ValueError(f"Invalid Wwise index in {stream.name}")
+    fmt = "<5I" if length - 4 == count * 20 else ("<Q4I" if external else "<IIQII")
+    for number, block, size, offset, lang in struct.iter_unpack(
+        fmt, read_exact(stream, length - 4)
+    ):
+        yield number, (block or 1) * offset, size, lang
 
-def main() -> None:
-    p = argparse.ArgumentParser(description='完全内置的星穹铁道语音处理流水线')
-    p.add_argument('-l', '--language', required=True, choices=LANG)
-    p.add_argument('--pck', type=Path, default=ROOT / 'Data/pcks')
-    p.add_argument('--wem', type=Path, default=ROOT / 'Data/raw')
-    p.add_argument('--wav', type=Path, default=ROOT / 'Data/wav')
-    p.add_argument('--index', type=Path)
-    p.add_argument('--sorted', type=Path, default=ROOT / 'Data/sorted')
-    p.add_argument('--final', type=Path, default=ROOT / 'Data/second_sorted')
-    p.add_argument('--mode', choices=('cp', 'mv'), default='cp')
-    p.add_argument('--skip-unpack', action='store_true')
-    p.add_argument('--dry-run', action='store_true')
-    a = p.parse_args()
-    lang = a.language.upper()
-    if not a.skip_unpack:
-        a.pck.mkdir(parents=True, exist_ok=True)
-        a.wem.mkdir(parents=True, exist_ok=True)
-        print('解包 PCK', unpack(a.pck, a.wem))
-    print('转码', dict(transcode(a.wem, a.wav, a.dry_run)))
-    index = a.index or ROOT / 'Indexs' / f'{lang}.json'
-    plan, pre = sorting_plan(
-        read_index(index),
-        a.wav,
-        a.sorted,
-        lang,
+
+def locations(pack, external, media, lang):
+    length = pack.stat().st_size
+    with pack.open("rb") as stream:
+        magic, size, version, langs, banks, sounds = struct.unpack(
+            "<4s5I", read_exact(stream, 24)
+        )
+        if magic != b"AKPK" or version != 1 or size + 8 > length:
+            raise ValueError(f"Unsupported Wwise PCK: {pack}")
+        ext = 0
+        if size > 16 + langs + banks + sounds:
+            (ext,) = struct.unpack("<I", read_exact(stream, 4))
+        if stream.tell() + langs + banks + sounds + ext != size + 8:
+            raise ValueError(f"Invalid PCK header size in {pack}")
+        names = language_table(read_exact(stream, langs)) if langs else {}
+        bank_entries = list(entries(stream, banks))
+        for section, lookup in [(sounds, media), (ext, external)]:
+            for number, pos, n, code in entries(stream, section, lookup is external):
+                if names.get(code) in LANG and names[code] != lang:
+                    continue
+                if pos + n > length:
+                    raise ValueError(f"Invalid media bounds in {pack}")
+                for key in lookup.get(number, ()):
+                    yield key, pos, n
+        for _, pos, n, code in bank_entries:
+            if names.get(code) in LANG and names[code] != lang:
+                continue
+            if pos + n > length:
+                raise ValueError(f"Invalid BNK bounds in {pack}")
+            yield from bank_media(stream, pos, n, media)
+
+
+def inputs(parser, folder, requested):
+    packs = sorted(folder.rglob("*.pck"))
+    if not packs:
+        parser.error(f"目录下未找到 PCK：{folder}")
+    grouped = defaultdict(list)
+    for pack in packs:
+        parts = [folder.name, *pack.relative_to(folder).parent.parts]
+        code = next(
+            (
+                folder_language(part)
+                for part in reversed(parts)
+                if folder_language(part) in LANG
+            ),
+            None,
+        )
+        grouped[code].append(pack)
+    selected = list(
+        dict.fromkeys(requested or [code for code in LANG if code in grouped])
     )
-    print('整理', dict(pre), dict(execute(plan, a.mode, a.dry_run)))
-    routes = json.loads((ROOT / 'Data/Sorted.json').read_text(encoding='utf-8')) if (ROOT / 'Data/Sorted.json').is_file() else {}
-    print('二次整理', dict(classify(a.sorted, a.final, lang, routes, a.dry_run)))
-    print('清理标签', dict(clean_labels(a.final / LANG[lang], a.dry_run)))
-if __name__ == '__main__':
+    if not selected:
+        parser.error("无法从目录名识别语言，请用 --lang 指定一种语言")
+    if not any(code in grouped for code in LANG):
+        if len(selected) != 1:
+            parser.error("平铺目录只能指定一种语言")
+        grouped[selected[0]] = grouped[None]
+    for code in selected:
+        if not grouped[code]:
+            parser.error(f"未找到 {code} 语言目录或 PCK")
+    return {code: grouped[code] for code in selected}
+
+
+def plan(packs, records, lang):
+    external = defaultdict(list)
+    media = defaultdict(list)
+    for key, row in records.items():
+        if not re.fullmatch(r"[\w.-]+", key):
+            raise ValueError(f"Invalid index key: {key}")
+        if row["battle"]:
+            match = re.search(r"_(\d+)$", row["file"])
+            if not match:
+                raise ValueError(f"Missing battle MediaID: {key}")
+            media[int(match[1])].append(key)
+        else:
+            external[int(key, 16)].append(key)
+    found = {}
+    fragments = set()
+    for pack in progress(packs, desc=f"{lang} 扫描 PCK", unit="包"):
+        with pack.open("rb") as source:
+            for key, pos, size in locations(pack, external, media, lang):
+                # SoundBanks can contain just the beginning of a streamed RIFF.
+                source.seek(pos)
+                magic, length, kind = struct.unpack("<4sI4s", read_exact(source, 12))
+                if magic != b"RIFF" or kind != b"WAVE":
+                    raise ValueError(f"Invalid WEM {key} in {pack}")
+                if size < length + 8:
+                    fragments.add(key)
+                    continue
+                if key in found:
+                    previous, start, n = found[key]
+                    with previous.open("rb") as left:
+                        left.seek(start)
+                        source.seek(pos)
+                        if n != size or read_exact(left, n) != read_exact(source, size):
+                            raise ValueError(
+                                f"Conflicting complete WEM {key} in {previous} and {pack}"
+                            )
+                found[key] = pack, pos, size
+    for key in sorted(fragments - found.keys()):
+        logger.info("%s 仅有预加载片段，跳过 %s", lang, key)
+    return found
+
+
+def extract(task):
+    pack, items, temp = task
+    with pack.open("rb") as stream:
+        for pos, size, key in sorted(items):
+            stream.seek(pos)
+            data = read_exact(stream, size)
+            if not data.startswith(b"RIFF"):
+                raise ValueError(f"Invalid WEM {key} in {pack}")
+            (temp / (key + ".wem")).write_bytes(data)
+    return len(items)
+
+
+def run_tool(args, temp):
+    result = subprocess.run(
+        args, check=False, cwd=temp, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+    )
+    if result.returncode:
+        raise RuntimeError(f"{args}: {result.stderr.decode(errors='replace')[-1000:]}")
+
+
+def convert(task):
+    key, temp = task
+    wem = key + ".wem"
+    wav = key + ".wav"
+    flac = key + ".flac"
+    run_tool([TOOLS / "vgmstream-cli.exe", "-i", "-o", wav, wem], temp)
+    run_tool(
+        [
+            TOOLS / "ffmpeg.exe",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            wav,
+            "-c:a",
+            "flac",
+            "-compression_level",
+            "12",
+            "-threads",
+            "1",
+            flac,
+        ],
+        temp,
+    )
+    with (temp / flac).open("rb") as stream:
+        if read_exact(stream, 4) != b"fLaC" or (temp / flac).stat().st_size <= 42:
+            raise ValueError(f"Invalid FLAC for {key}")
+    (temp / wem).unlink()
+    (temp / wav).unlink()
+    return key
+
+
+def write_lab(key, original, target, temp):
+    text = clean_text(original)
+    lab = target.with_suffix(".lab")
+    staged = temp / (key + ".lab")
+    staged.write_bytes(text.encode("utf-8"))
+    staged.replace(lab)
+    if text != original:
+        logger.info(
+            "清理标签 ID=%s 文件=%s 原文=%r 清理后=%r", key, lab, original, text
+        )
+
+
+def organize(key, text, target, temp):
+    flac = key + ".flac"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    (temp / flac).replace(target.with_suffix(".flac"))
+    write_lab(key, text, target, temp)
+
+
+def export(found, output, records, pool, lang, temp, routes):
+    missing = sorted(records.keys() - found.keys())
+    report = output / f"{lang}_missing.json"
+    report.write_text(json.dumps(missing, indent=2) + "\n", encoding="utf8")
+    jobs = []
+    counts = Counter()
+    updated = 0
+    used = set()
+    for key in progress(sorted(found), desc=f"{lang} 核对输出", unit="条"):
+        row = records[key]
+        relative = destination(row, routes)
+        target = output / LANG[lang] / relative
+        counts[relative.parent.name if len(relative.parts) == 3 else "普通语音"] += 1
+        if target in used:
+            target = target.with_stem(f"{target.stem}__{key}")
+            if target in used:
+                raise ValueError(f"Duplicate output name: {target}")
+        used.add(target)
+        flac = target.with_suffix(".flac")
+        lab = target.with_suffix(".lab")
+        if flac.is_file() and flac.stat().st_size > 42 and lab.is_file():
+            with flac.open("rb") as stream:
+                if stream.read(4) == b"fLaC":
+                    existing = lab.read_bytes()
+                    if existing == clean_text(row["label"]).encode("utf8"):
+                        continue
+                    if existing == row["label"].encode("utf8"):
+                        write_lab(key, row["label"], target, temp)
+                        updated += 1
+                        continue
+        jobs.append((key, row["label"], target))
+    summary = (
+        f"{lang} 匹配 {len(found)}，缺失 {len(missing)}，跳过 {len(found) - len(jobs) - updated}，"
+        f"仅更新台本 {updated}，待转码 {len(jobs)}，{dict(counts)}"
+    )
+    print(summary, flush=True)
+    logger.info(summary)
+    if not jobs:
+        return len(missing)
+    options = {"total": len(jobs), "unit": "条"}
+    with (
+        progress(desc=f"{lang} 解包 WEM", **options) as extracted,
+        progress(desc=f"{lang} 转码 FLAC", **options) as encoded,
+        progress(desc=f"{lang} 整理 FLAC + LAB", **options) as sorted_files,
+    ):
+        for first in range(0, len(jobs), BATCH):
+            batch = jobs[first : first + BATCH]
+            groups = defaultdict(list)
+            for key, _, _ in batch:
+                pack, pos, size = found[key]
+                groups[pack].append((pos, size, key))
+            tasks = (
+                (p, items[i : i + 16], temp)
+                for p, items in groups.items()
+                for i in range(0, len(items), 16)
+            )
+            for n in pool.imap_unordered(extract, tasks):
+                extracted.update(n)
+            pending = {key: (text, target) for key, text, target in batch}
+            for key in pool.imap_unordered(convert, ((k, temp) for k in pending)):
+                encoded.update()
+                organize(key, *pending[key], temp)
+                sorted_files.update()
+            logger.info(
+                "%s 解包、转码、整理完成 %d/%d", lang, first + len(batch), len(jobs)
+            )
+    return len(missing)
+
+
+def read_index(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="星穹铁道 PCK 语音整理，导出 FLAC 和 LAB"
+    )
+    parser.add_argument(
+        "--pck-dir",
+        "--audio",
+        type=Path,
+        required=True,
+        help="PCK 文件夹或包含语言子目录的根目录",
+    )
+    parser.add_argument("--output", "-o", type=Path, required=True, help="输出目录")
+    parser.add_argument(
+        "--lang",
+        nargs="+",
+        choices=LANG,
+        help="CHS EN JP KR，省略时根据输入目录自动识别",
+    )
+    parser.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        default=cpu_count() or 1,
+        help="并行进程数，默认 CPU 逻辑核心数",
+    )
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("-j 必须为正整数")
+    folder = args.pck_dir.resolve()
+    folders = inputs(parser, folder, args.lang)
+    output = args.output.resolve()
+    routes = read_index(ROOT / "Data/Sorted.json")
+    for tool in ("vgmstream-cli.exe", "ffmpeg.exe"):
+        if not (TOOLS / tool).is_file():
+            parser.error(f"Missing {TOOLS / tool}")
+    output.mkdir(parents=True, exist_ok=True)
+    logfile = output / "sort.log"
+    logging.basicConfig(
+        filename=logfile,
+        encoding="utf-8",
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    print(f"进程 {args.jobs}，FLAC 12，日志 {logfile}", flush=True)
+    logger.info(
+        "开始 语言=%s 进程=%d 输入=%s FLAC=12", list(folders), args.jobs, folder
+    )
+    missing = 0
+    with (
+        tempfile.TemporaryDirectory(dir=output, prefix=".wem-") as work,
+        Pool(args.jobs) as pool,
+    ):
+        for lang, packs in folders.items():
+            try:
+                records = read_index(ROOT / "Indexs" / f"{lang}.json")
+                found = plan(packs, records, lang)
+                missing += export(
+                    found, output, records, pool, lang, Path(work), routes
+                )
+            except Exception:
+                logger.exception("%s 整理失败", lang)
+                raise
+    logger.info("完成，未匹配 %d 条", missing)
+    print(f"完成，未匹配 {missing} 条，详见 *_missing.json。")
+
+
+if __name__ == "__main__":
     main()
