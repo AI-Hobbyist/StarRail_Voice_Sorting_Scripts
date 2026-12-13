@@ -11,3 +11,7 @@ PASS — 372,543 条记录转换并回读一致，各语言主键唯一，各有
 ## StarRail 4.5 incremental index - COMPLETED locally
 main, local commit only. DO NOT PUSH until 4.7 is complete. Indexs/{CHS,JP,EN,KR}.json plus this record. PASS git diff --check, old values/order preserved and merged JSON read back. 3370 additions per language (56 battle), 386023 total. Existing untracked .codegraph and build.log excluded.
 Source and log in Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.5 and 3.1/build.log. 2468/2468 battle events each. Four shared himekonova keys with identical text but different avatar forms were deduplicated in memory by mar7th/danheng base character before building. Generator unchanged and may reject those keys again. Old keys always win. Next milestone when requested: merge 4.6 against this local commit, then 4.7 before pushing.
+
+## StarRail 4.6 incremental index - COMPLETED locally
+main, local commit only on fe7dbf3. DO NOT PUSH until 4.7 is complete. Indexs/{CHS,JP,EN,KR}.json plus this record. PASS readback, order, all old values, git diff --check. 1715 additions per language including 30 Pearl battle lines. 392883 total. Untracked .codegraph and build.log excluded.
+Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.6 and 3.1/build.log. PASS 2498/2498 events per language. Same four shared himekonova keys handled in memory as 4.5. Generator unchanged. Next when requested: merge 4.7 against this local commit before pushing.
