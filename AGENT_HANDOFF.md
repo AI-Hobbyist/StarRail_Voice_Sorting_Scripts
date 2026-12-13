@@ -15,3 +15,7 @@ Source and log in Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/gener
 ## StarRail 4.6 incremental index - COMPLETED locally
 main, local commit only on fe7dbf3. DO NOT PUSH until 4.7 is complete. Indexs/{CHS,JP,EN,KR}.json plus this record. PASS readback, order, all old values, git diff --check. 1715 additions per language including 30 Pearl battle lines. 392883 total. Untracked .codegraph and build.log excluded.
 Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.6 and 3.1/build.log. PASS 2498/2498 events per language. Same four shared himekonova keys handled in memory as 4.5. Generator unchanged. Next when requested: merge 4.7 against this local commit before pushing.
+
+## StarRail 4.7 incremental index - COMPLETED
+main, Indexs/{CHS,JP,EN,KR}.json and this record. PASS readback, all 392883 old values and order, git diff --check. 2094 additions per language including 40 battle, 401259 total. Untracked .codegraph and build.log excluded.
+Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.7 and 3.1/build.log. PASS 2538/2538 events each. Four shared himekonova keys handled in memory as 4.5, generator unchanged. Push 4.5 fe7dbf3, 4.6 1fc0492 and this 4.7 commit together, verify origin/main. No remaining index work.
