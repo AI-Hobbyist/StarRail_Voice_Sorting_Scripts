@@ -22,8 +22,10 @@ python .\Voice_Sorting.py --pck-dir ".\test_pck" --lang CHS EN JP KR --output ".
 
 ## 整理规则
 
-- 普通语音使用索引键匹配外部 WEM。战斗语音按 `file` 末尾的 MediaID 匹配 PCK 媒体表与内嵌 BNK。只找到预加载片段时记录日志并跳过。同一 ID 有冲突的完整音频时停止并报告来源。
-- 沿用 `Data/Sorted.json` 的角色修正。输出名使用索引中的 `file`，同目录重名时追加双下划线与索引键。普通台词直接放入角色目录。
+`Indexs/CHS.json`、`EN.json`、`JP.json` 和 `KR.json` 的每条记录使用 `name`（角色名）、`path`（不含扩展名的语音文件名）、`text`（原始台词）和 `battle`（布尔值）。整理时按 `name` 分配角色，清理 `text` 后写入同名 LAB。
+
+- 普通语音使用索引键匹配外部 WEM。战斗语音按 `path` 末尾的 MediaID 匹配 PCK 媒体表与内嵌 BNK。只找到预加载片段时记录日志并跳过。同一 ID 有冲突的完整音频时停止并报告来源。
+- 沿用 `Data/Sorted.json` 的角色修正。输出名使用索引中的 `path`，同目录重名时追加双下划线与索引键。普通台词直接放入角色目录。
 - 分类按下表从上到下匹配。每对文件直接写入最终目录，不需要额外运行二次整理脚本。
 
 | 角色下的子目录 | 判断条件 |

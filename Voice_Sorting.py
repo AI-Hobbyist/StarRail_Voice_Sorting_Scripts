@@ -60,11 +60,11 @@ def clean_text(text):
 
 
 def destination(row, routes):
-    stem = safe_name(row["file"])
+    stem = safe_name(row["path"])
     route = routes.get(stem + ".lab", "").replace("\\", "/")
     corrected, _, manual = route.partition("/")
-    speaker = safe_name(corrected or clean_text(row["character"]).strip() or "#Unknown")
-    label = clean_text(row["label"])
+    speaker = safe_name(corrected or clean_text(row["name"]).strip() or "#Unknown")
+    label = clean_text(row["text"])
     name = stem.casefold()
     if not isinstance(row["battle"], bool):
         raise TypeError(f"Invalid battle flag for {stem}")
@@ -234,7 +234,7 @@ def plan(packs, records, lang):
         if not re.fullmatch(r"[\w.-]+", key):
             raise ValueError(f"Invalid index key: {key}")
         if row["battle"]:
-            match = re.search(r"_(\d+)$", row["file"])
+            match = re.search(r"_(\d+)$", row["path"])
             if not match:
                 raise ValueError(f"Missing battle MediaID: {key}")
             media[int(match[1])].append(key)
@@ -363,13 +363,13 @@ def export(found, output, records, pool, lang, temp, routes):
             with flac.open("rb") as stream:
                 if stream.read(4) == b"fLaC":
                     existing = lab.read_bytes()
-                    if existing == clean_text(row["label"]).encode("utf8"):
+                    if existing == clean_text(row["text"]).encode("utf8"):
                         continue
-                    if existing == row["label"].encode("utf8"):
-                        write_lab(key, row["label"], target, temp)
+                    if existing == row["text"].encode("utf8"):
+                        write_lab(key, row["text"], target, temp)
                         updated += 1
                         continue
-        jobs.append((key, row["label"], target))
+        jobs.append((key, row["text"], target))
     summary = (
         f"{lang} 匹配 {len(found)}，缺失 {len(missing)}，跳过 {len(found) - len(jobs) - updated}，"
         f"仅更新台本 {updated}，待转码 {len(jobs)}，{dict(counts)}"

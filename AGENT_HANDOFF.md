@@ -24,3 +24,9 @@ Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/generated-4.7 and 3.1/b
 main。Voice_Sorting.py、requirements.txt、README.md 和本记录。仅接受 --lang CHS EN JP KR，支持自动发现，按 battle 布尔值优先分组，直接输出 FLAC 12 和 LAB。用户提供 test_pck。旧中间目录参数已移除。独立 7_Statistics.py 仍只统计 WAV。
 PASS Ruff、401259 条索引分类、24 个 PCK、9957 对输出路径与台本和文件头、22 条解码 PCM 对照、已完成跳过和临时目录清理。仅有预加载片段的 60 个 ID 不导出。工具运行日志在本仓 build.log，核对日志位于同级 Game_Voice_Index_Creator/Index_Creator/ZenlessZeroZone/build.log。样本外的语音未做全量转码。
 MANUAL/PENDING 运行 README 的 test_pck 命令，验收 Data/acceptance。原 .codegraph/、build.log、test_pck/ 未跟踪且不提交。提交后推送 origin/main 并核验远端。
+
+## 星穹铁道四字段索引与整理 — COMPLETED
+main，生成器 Game_Voice_Index_Creator 的 c21096f 已推送并核验。整理仓库随本记录提交 Voice_Sorting.py、README.md、Indexs/CHS.json、EN.json、JP.json 和 KR.json，推送到 origin/main 后核对远端。原有未跟踪 .codegraph/、build.log 和 test_pck/ 保留。
+PASS 以 340a7df 为基准，将 character、file、label 改为 name、path、text，保留布尔值 battle。四语共 401259 条，按 CHS、EN、JP、KR 顺序分别为 100318、100306、100318、100317，每语种 2654 条战斗语音。反向还原四个文件逐字节一致，所有主键、顺序、分类和路径不变。整理脚本 Ruff 格式与静态检查通过，非法战斗标记和缺失 MediaID 的测试通过。
+PASS 本地 24 个真实 PCK 导出 9957 对 FLAC 和 LAB，其中 1816 对战斗语音。中、英、日、韩分别导出 2515、2428、2571、2443 对，均与旧版匹配清单、路径及清理后的台本一致。验证全部 FLAC 文件头和样本数，每语种抽检普通及战斗各 1 条，8 条 PCM 与源包一致。已有成品跳过及仅更新台本通过。样本包未匹配的 391302 个键与旧版完全一致，包括只有预加载片段的 60 条。
+日志位于同级 Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/index-fields/ 下的 build.log、sorter/build.log、export/build.log 和 export/sort.log。实包验证范围限于 test_pck，未做全量游戏音频转码或人工听审。无待实施项。
