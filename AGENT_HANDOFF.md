@@ -44,3 +44,12 @@ PASS 中文实包测试副本导出 744 对，保留 75266 条旧目录记录。
 main，04a5066 的独立命令已发布，生成器 e477c59 已核验。此阶段提交并推送 Voice_Sorting.py、sorted_index.py、index_xlsx.py、6_Merge_Language_Xlsx.py、README.md、四语 Indexs 和 Data/Sorted.xlsx，移除相应 JSON。只读写中文表头 XLSX。每个语音键保留 name、path、text 和布尔型 battle。同语种合并保留历史独有键。
 PASS Windows 实测全部 401259 条语音与 75266 条整理记录的键、值及顺序，每语种 2654 条战斗语音。五份索引从 95452745 字节减至 32685841 字节，缩小 65.76%。真实中文 PCK 导出 744 对。测试副本验证首次记录、战斗分类、手动移出 ？？？ 后更新并复用目录、未扫描记录保留、同名冲突、WAV 和多语言隔离。合并工具已验证旧键保留及普通与战斗记录更新。Ruff 和工作簿检查通过。发布时不带测试记录。
 日志在生成仓库 Index_Creator/StarRail/3.1/refs/index-fields/xlsx/StarRail 下的 build.log、sort.log、migration.log、style.log、verified.json。此提交推送后核验 origin/main，代码无剩余步骤。原有 .codegraph/、build.log、test_pck/ 不提交。
+
+### 辅助模块移入 libs — IN_PROGRESS
+
+用户要求将依赖与可直接执行的脚本分开。移动 index_xlsx.py 和 sorted_index.py，保留现有入口及命令行参数。整理记录仍使用仓库根目录下的 Data/Sorted.xlsx。
+
+### 依赖目录调整 — COMPLETED
+
+main，Voice_Sorting.py、6_Merge_Language_Xlsx.py、README.md、交接记录及 libs 包。原入口和命令行参数保留，两个辅助模块移入 libs。Data/Sorted.xlsx、Indexs 和 tools 仍在仓库根目录。无正式索引改动。
+PASS Windows 从仓库外执行，确认加载本地模块、读取完整中文索引，在隔离副本用真实 PCK 导出两对 FLAC 和 LAB，并验证首次记录、独立 classify、手动 index、保留旧目录记录和写入位置。已核验战斗与普通语音以及合并入口。Ruff 和 git diff --check 通过。日志在生成仓库 Index_Creator/StarRail/3.1/refs/index-fields/libs/StarRail。本提交推送并核验 origin/main，无其他实施步骤。原有未跟踪项保持不变。

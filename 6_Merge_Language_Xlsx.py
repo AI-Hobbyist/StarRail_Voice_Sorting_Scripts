@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from index_xlsx import read_voices, write_voices
+from libs.index_xlsx import read_voices, write_voices
 
 
 def merge_indexes(paths, output):
