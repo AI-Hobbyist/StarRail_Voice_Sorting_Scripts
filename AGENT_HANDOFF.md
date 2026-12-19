@@ -38,3 +38,9 @@ PASS 本地 24 个真实 PCK 导出 9957 对 FLAC 和 LAB，其中 1816 对战�
 ### 独立整理命令 — COMPLETED
 main，Voice_Sorting.py、sorted_index.py、README.md 和本记录。首次导出按语言补录新文件，手动 index 更新已有记录，classify 只在当前角色目录中移动成对文件。按阶段提交并推送至 origin/main，核验远端后继续 XLSX 迁移。
 PASS 中文实包测试副本导出 744 对，保留 75266 条旧目录记录。实测首次写入、手动改目录、原包复用、同名冲突、语言隔离、FLAC/WAV 和缺少配对，Ruff 通过。测试目录未写入正式索引。日志见 Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/index-fields/commands/StarRail 下的 build.log 与 sort.log。原有未跟踪项不提交。
+
+### XLSX 语音与整理索引 — COMPLETED
+
+main，04a5066 的独立命令已发布，生成器 e477c59 已核验。此阶段提交并推送 Voice_Sorting.py、sorted_index.py、index_xlsx.py、6_Merge_Language_Xlsx.py、README.md、四语 Indexs 和 Data/Sorted.xlsx，移除相应 JSON。只读写中文表头 XLSX。每个语音键保留 name、path、text 和布尔型 battle。同语种合并保留历史独有键。
+PASS Windows 实测全部 401259 条语音与 75266 条整理记录的键、值及顺序，每语种 2654 条战斗语音。五份索引从 95452745 字节减至 32685841 字节，缩小 65.76%。真实中文 PCK 导出 744 对。测试副本验证首次记录、战斗分类、手动移出 ？？？ 后更新并复用目录、未扫描记录保留、同名冲突、WAV 和多语言隔离。合并工具已验证旧键保留及普通与战斗记录更新。Ruff 和工作簿检查通过。发布时不带测试记录。
+日志在生成仓库 Index_Creator/StarRail/3.1/refs/index-fields/xlsx/StarRail 下的 build.log、sort.log、migration.log、style.log、verified.json。此提交推送后核验 origin/main，代码无剩余步骤。原有 .codegraph/、build.log、test_pck/ 不提交。

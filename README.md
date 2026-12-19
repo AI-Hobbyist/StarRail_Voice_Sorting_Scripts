@@ -2,12 +2,14 @@
 
 从星穹铁道的本地 PCK 和仓库中的四语索引，直接导出 FLAC 及同名 UTF-8 台本。按语言、角色或 NPC 和语音类型分目录。
 
+语音和整理索引只支持 XLSX。`Indexs` 中的语音表按顺序使用“语音键、角色、语音路径、语音文本、是否为战斗语音”作为表头。语音键为文本，保留前导零。战斗标记为 Excel 布尔值。`Data/Sorted.xlsx` 使用“台本文件名、相对目录”两列。请保留表头及列序。
+
 ## 安装与运行
 
-在 Windows 上使用 Python 3.10 或更高版本。脚本使用 Python 标准库和 tqdm。解码与转码调用仓库 `tools` 下的 vgmstream 和 FFmpeg。统计与合并工具的依赖也列在 requirements.txt 中。
+在 Windows 上使用 Python 3.10 或更高版本。脚本使用 openpyxl 和 tqdm。解码与转码调用仓库 `tools` 下的 vgmstream 和 FFmpeg。统计与合并工具的依赖也列在 requirements.txt 中。
 
 ```powershell
-python -m pip install tqdm
+python -m pip install openpyxl tqdm
 python .\Voice_Sorting.py --pck-dir ".\test_pck" --lang CHS EN JP KR --output ".\Data\acceptance" -j 12
 ```
 
@@ -22,7 +24,7 @@ python .\Voice_Sorting.py --pck-dir ".\test_pck" --lang CHS EN JP KR --output ".
 
 ## 已导出文件的整理
 
-首次成功导出到每个语言目录后，脚本将新台本的实际相对目录补入 `Data/Sorted.json`，保留已有修正，并在该语言目录写入 `.sorted-indexed`。续跑不会重复记录。手动将 `？？？` 下的同名音频和 LAB 一起移到正确角色目录后，执行以下命令。`--root` 与导出时的 `--output` 相同，语言目录为 `中文 - Chinese`。
+首次成功导出到每个语言目录后，脚本将新台本的实际相对目录补入 `Data/Sorted.xlsx`，保留已有修正，并在该语言目录写入 `.sorted-indexed`。续跑不会重复记录。手动将 `？？？` 下的同名音频和 LAB 一起移到正确角色目录后，执行以下命令。`--root` 与导出时的 `--output` 相同，语言目录为 `中文 - Chinese`。
 
 ```powershell
 python .\Voice_Sorting.py classify --root "D:\Voices" --lang CHS
@@ -35,10 +37,10 @@ python .\Voice_Sorting.py index --root "D:\Voices" --lang CHS
 
 ## 整理规则
 
-`Indexs/CHS.json`、`EN.json`、`JP.json` 和 `KR.json` 的每条记录使用 `name`（角色名）、`path`（不含扩展名的语音文件名）、`text`（原始台词）和 `battle`（布尔值）。整理时按 `name` 分配角色，清理 `text` 后写入同名 LAB。
+`Indexs/CHS.xlsx`、`EN.xlsx`、`JP.xlsx` 和 `KR.xlsx` 的每条记录使用 `name`（角色名）、`path`（不含扩展名的语音文件名）、`text`（原始台词）和 `battle`（布尔值）。整理时按 `name` 分配角色，清理 `text` 后写入同名 LAB。
 
 - 普通语音使用索引键匹配外部 WEM。战斗语音按 `path` 末尾的 MediaID 匹配 PCK 媒体表与内嵌 BNK。只找到预加载片段时记录日志并跳过。同一 ID 有冲突的完整音频时停止并报告来源。
-- 沿用 `Data/Sorted.json` 的角色修正。输出名使用索引中的 `path`，同目录重名时追加双下划线与索引键。普通台词直接放入角色目录。
+- 沿用 `Data/Sorted.xlsx` 的角色修正。输出名使用索引中的 `path`，同目录重名时追加双下划线与索引键。普通台词直接放入角色目录。
 - 分类按下表从上到下匹配。每对文件直接写入最终目录，不需要额外运行二次整理脚本。
 
 | 角色下的子目录 | 判断条件 |
@@ -50,7 +52,7 @@ python .\Voice_Sorting.py index --root "D:\Voices" --lang CHS
 | 带变量语音 - Placeholder | 含 `{NICKNAME}`、`{M#…}`、`{F#…}`、`{TEXTJOIN#…}` 等占位符 |
 | 怪物语音 - Monster | 文件名含 monster 或已有对应路由 |
 
-整理前去除颜色、字号、斜体、unbreak 等标签。删除 HTML 注音旁注及星铁 `{RUBY_B#注音}正文{RUBY_E#}` 的注音标记，保留正文。原始 JSON 不变。
+整理前去除颜色、字号、斜体、unbreak 等标签。删除 HTML 注音旁注及星铁 `{RUBY_B#注音}正文{RUBY_E#}` 的注音标记，保留正文。原始语音索引不变。
 
 ## 进度与续跑
 
@@ -94,7 +96,7 @@ python .\6_Merge_Language_Xlsx.py `
   --languages CHS EN JP KR
 ```
 
-合并器兼容旧版四列索引和当前包含“是否为战斗语音”的六列索引；同一 battle 事件与 MediaID 的重复行会去重。
+合并器只接受上述五列表头。按照文件名顺序读入各语种的工作簿，保留已有索引中未出现的语音键，同键以最后读入的内容为准。
 
 ## 相关资料
 

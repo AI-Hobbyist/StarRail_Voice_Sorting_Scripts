@@ -1,12 +1,11 @@
 """Record manual speaker choices and classify already exported audio pairs."""
 
-import json
-import tempfile
 from pathlib import Path
 
+import index_xlsx
 from tqdm import tqdm
 
-ROUTES = Path(__file__).resolve().parent / "Data" / "Sorted.json"
+ROUTES = Path(__file__).resolve().parent / "Data" / "Sorted.xlsx"
 
 
 def add_commands(parser, languages, normalize=None):
@@ -21,30 +20,10 @@ def add_commands(parser, languages, normalize=None):
 
 
 def read_routes():
-    if not ROUTES.exists():
-        return {}
-    routes = json.loads(ROUTES.read_text(encoding="utf-8-sig"))
-    if not isinstance(routes, dict) or not all(
-        isinstance(route, str) for route in routes.values()
-    ):
-        raise ValueError(f"整理索引格式错误 {ROUTES}")
-    return routes
+    return index_xlsx.read_routes(ROUTES) if ROUTES.exists() else {}
 
 
-def write_routes(routes):
-    ROUTES.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=ROUTES.parent, delete=False) as stream:
-        staged = Path(stream.name)
-    try:
-        staged.write_text(
-            json.dumps(routes, ensure_ascii=False, indent=4), encoding="utf8"
-        )
-        staged.replace(ROUTES)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
-def record(folder, *, initial=False):
+def record(folder, *, initial=False, routes=None):
     """Only an explicit index command can revise previously saved choices."""
     marker = folder / ".sorted-indexed"
     if initial and (marker.exists() or not folder.is_dir()):
@@ -62,7 +41,8 @@ def record(folder, *, initial=False):
         if initial:
             return
         raise ValueError(f"未找到角色目录下的 LAB 文件 {folder}")
-    routes = read_routes()
+    if routes is None:
+        routes = read_routes()
     added = updated = 0
     for name, route in sorted(found.items()):
         if name in conflicts:
@@ -76,7 +56,7 @@ def record(folder, *, initial=False):
             updated += 1
         routes[name] = route
     if added or updated:
-        write_routes(routes)
+        index_xlsx.write_routes(ROUTES, routes)
     marker.touch()
     print(
         f"{folder.name} 整理索引新增 {added}，更新 {updated}，重名跳过 {len(conflicts)}，共 {len(routes)} 条，保存到 {ROUTES}"
