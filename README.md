@@ -20,6 +20,19 @@ python .\Voice_Sorting.py --pck-dir ".\test_pck" --lang CHS EN JP KR --output ".
 
 语言目录可使用 `Chinese(PRC)`、`English`、`Japanese`、`Korean` 或索引语言代码。仅处理选定语言目录中的 PCK。没有语言标记的同级公共包会被排除。
 
+## 已导出文件的整理
+
+首次成功导出到每个语言目录后，脚本将新台本的实际相对目录补入 `Data/Sorted.json`，保留已有修正，并在该语言目录写入 `.sorted-indexed`。续跑不会重复记录。手动将 `？？？` 下的同名音频和 LAB 一起移到正确角色目录后，执行以下命令。`--root` 与导出时的 `--output` 相同，语言目录为 `中文 - Chinese`。
+
+```powershell
+python .\Voice_Sorting.py classify --root "D:\Voices" --lang CHS
+python .\Voice_Sorting.py index --root "D:\Voices" --lang CHS
+```
+
+- `classify` 可单独执行，只对角色目录直属的 LAB 和同名 FLAC 或 WAV 分子目录。保留当前角色、已有子目录和文件内容。缺少唯一音频或目标已存在时报告并跳过。
+- `index` 可单独执行，递归扫描该语言的 LAB，把文件名和相对目录更新到整理索引，供后续导出复用。未扫描到的旧记录保留，同一文件名出现在多个目录时跳过并报告。
+- 两个子命令都只需根目录和一种语言，不读取 PCK，不转码。只改了角色且不需要分子目录时，直接运行 `index`。
+
 ## 整理规则
 
 `Indexs/CHS.json`、`EN.json`、`JP.json` 和 `KR.json` 的每条记录使用 `name`（角色名）、`path`（不含扩展名的语音文件名）、`text`（原始台词）和 `battle`（布尔值）。整理时按 `name` 分配角色，清理 `text` 后写入同名 LAB。

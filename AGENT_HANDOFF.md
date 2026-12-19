@@ -30,3 +30,11 @@ main，生成器 Game_Voice_Index_Creator 的 c21096f 已推送并核验。整�
 PASS 以 340a7df 为基准，将 character、file、label 改为 name、path、text，保留布尔值 battle。四语共 401259 条，按 CHS、EN、JP、KR 顺序分别为 100318、100306、100318、100317，每语种 2654 条战斗语音。反向还原四个文件逐字节一致，所有主键、顺序、分类和路径不变。整理脚本 Ruff 格式与静态检查通过，非法战斗标记和缺失 MediaID 的测试通过。
 PASS 本地 24 个真实 PCK 导出 9957 对 FLAC 和 LAB，其中 1816 对战斗语音。中、英、日、韩分别导出 2515、2428、2571、2443 对，均与旧版匹配清单、路径及清理后的台本一致。验证全部 FLAC 文件头和样本数，每语种抽检普通及战斗各 1 条，8 条 PCM 与源包一致。已有成品跳过及仅更新台本通过。样本包未匹配的 391302 个键与旧版完全一致，包括只有预加载片段的 60 条。
 日志位于同级 Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/index-fields/ 下的 build.log、sorter/build.log、export/build.log 和 export/sort.log。实包验证范围限于 test_pck，未做全量游戏音频转码或人工听审。无待实施项。
+
+## 手动整理和索引迁移 — IN_PROGRESS
+用户确认三套整理脚本采用相同的子命令。首次 PCK 导出并分类成功后记录实际目录。手动整理 ？？？ 后可用 index 更新本次扫描到的角色和分类，保留历史记录。classify 单独处理已导出文件。两个子命令只需根目录与语言。
+独立功能验证后再将语音索引和整理索引换为带中文表头的 XLSX，验证回读后移除对应 JSON。游戏源数据和诊断报告不改。
+
+### 独立整理命令 — COMPLETED
+main，Voice_Sorting.py、sorted_index.py、README.md 和本记录。首次导出按语言补录新文件，手动 index 更新已有记录，classify 只在当前角色目录中移动成对文件。按阶段提交并推送至 origin/main，核验远端后继续 XLSX 迁移。
+PASS 中文实包测试副本导出 744 对，保留 75266 条旧目录记录。实测首次写入、手动改目录、原包复用、同名冲突、语言隔离、FLAC/WAV 和缺少配对，Ruff 通过。测试目录未写入正式索引。日志见 Game_Voice_Index_Creator/Index_Creator/StarRail/3.1/refs/index-fields/commands/StarRail 下的 build.log 与 sort.log。原有未跟踪项不提交。
