@@ -43,6 +43,7 @@ CONVERSATION = "多人对话 - Conversation"
 PLACEHOLDER = "带变量语音 - Placeholder"
 MONSTER = "怪物语音 - Monster"
 BATCH = 256
+UNKNOWN_SPEAKERS = ("#Unknown", "？？", "？？？")
 VARIABLE = re.compile(r"\{[^{}]+\}|%(?:\d+\$)?[sdif]|\$[A-Za-z_]\w*")
 MARKUP = re.compile(
     r"</?(?:color|size|ruby|rt|i|b|u|s|strong|em|span|font|unbreak)(?:[=\s][^>]*)?/?>",
@@ -62,11 +63,22 @@ def clean_text(text):
     return MARKUP.sub("", BREAK.sub("\n", text))
 
 
-def destination(row, routes, key=None):
-    stem = sorted_index.routed_stem(safe_name(row["path"]), key, routes)
+def resolve_speaker(row, routes, stem):
     route = routes.get(stem + ".lab", "").replace("\\", "/")
     corrected, _, manual = route.partition("/")
-    speaker = safe_name(corrected or clean_text(row["name"]).strip() or "#Unknown")
+    name = clean_text(row["name"]).strip()
+    if corrected in UNKNOWN_SPEAKERS and known_speaker(name):
+        corrected = ""
+    return safe_name(corrected or name or "#Unknown"), manual
+
+
+def known_speaker(name):
+    return bool(name and name not in UNKNOWN_SPEAKERS and not VARIABLE.search(name))
+
+
+def destination(row, routes, key=None):
+    stem = sorted_index.routed_stem(safe_name(row["path"]), key, routes)
+    speaker, manual = resolve_speaker(row, routes, stem)
     label = clean_text(row["text"])
     name = stem.casefold()
     if not isinstance(row["battle"], bool):
@@ -342,7 +354,76 @@ def organize(key, text, target, temp):
     write_lab(key, text, target, temp)
 
 
+def move_pair(audio, lab, target, temp):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    dest_audio = target.with_suffix(audio.suffix)
+    backup = temp / "previous-audio"
+    if dest_audio.is_file():
+        dest_audio.replace(backup)
+    try:
+        audio.replace(dest_audio)
+        try:
+            lab.replace(target)
+        except OSError:
+            dest_audio.replace(audio)
+            raise
+    except OSError:
+        if backup.exists():
+            backup.replace(dest_audio)
+        raise
+    backup.unlink(missing_ok=True)
+
+
+def migrate_speakers(folder, records, routes, temp):
+    """Keep the original relative path below the speaker, including custom groups."""
+    existing = {}
+    if not folder.is_dir():
+        return existing
+
+    by_stem = defaultdict(list)
+    for key, row in records.items():
+        by_stem[safe_name(row["path"])].append(key)
+
+    moved = skipped = 0
+    for unknown in UNKNOWN_SPEAKERS:
+        for lab in sorted((folder / unknown).rglob("*.lab")):
+            stem, sep, key = lab.stem.rpartition("__")
+            if not sep or key not in by_stem.get(stem, ()):
+                keys = by_stem.get(lab.stem, ())
+                if len(keys) != 1:
+                    skipped += 1
+                    continue
+                key = keys[0]
+            speaker, _ = resolve_speaker(records[key], routes, lab.stem)
+            if not known_speaker(speaker):
+                continue
+            audio = [lab.with_suffix(ext) for ext in (".flac", ".wav")]
+            sources = [path for path in audio if path.is_file()]
+            if len(sources) != 1:
+                skipped += 1
+                continue
+            target = folder / speaker / lab.relative_to(folder / unknown)
+            move_pair(sources[0], lab, target, temp)
+            moved += 1
+            logger.info("迁移 %s -> %s", lab, target)
+
+    # Reuse custom subdirectories on later runs, even after the source is gone.
+    for lab in folder.rglob("*.lab"):
+        relative = lab.relative_to(folder)
+        if len(relative.parts) < 2 or relative.parts[0] in UNKNOWN_SPEAKERS:
+            continue
+        identity = (relative.parts[0], lab.stem)
+        existing[identity] = (
+            None if identity in existing else relative.with_suffix(".wem")
+        )
+    summary = f"{folder.name} 已知角色迁移 {moved} 对，无法唯一匹配或配对 {skipped} 条"
+    print(summary, flush=True)
+    logger.info(summary)
+    return existing
+
+
 def export(found, output, records, pool, lang, temp, routes):
+    existing_paths = migrate_speakers(output / LANG[lang], records, routes, temp)
     missing = sorted(records.keys() - found.keys())
     report = output / f"{lang}_missing.json"
     report.write_text(json.dumps(missing, indent=2) + "\n", encoding="utf8")
@@ -353,6 +434,12 @@ def export(found, output, records, pool, lang, temp, routes):
     for key in progress(sorted(found), desc=f"{lang} 核对输出", unit="条"):
         row = records[key]
         relative = destination(row, routes, key)
+        speaker, stem = relative.parts[0], relative.stem
+        relative = (
+            existing_paths.get((speaker, f"{stem}__{key}"))
+            or existing_paths.get((speaker, stem))
+            or relative
+        )
         target = output / LANG[lang] / relative
         counts[relative.parent.name if len(relative.parts) == 3 else "普通语音"] += 1
         if target in used:

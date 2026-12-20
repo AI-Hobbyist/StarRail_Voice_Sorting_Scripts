@@ -53,3 +53,9 @@ PASS Windows 实测全部 401259 条语音与 75266 条整理记录的键、值�
 
 main，Voice_Sorting.py、6_Merge_Language_Xlsx.py、README.md、交接记录及 libs 包。原入口和命令行参数保留，两个辅助模块移入 libs。Data/Sorted.xlsx、Indexs 和 tools 仍在仓库根目录。无正式索引改动。
 PASS Windows 从仓库外执行，确认加载本地模块、读取完整中文索引，在隔离副本用真实 PCK 导出两对 FLAC 和 LAB，并验证首次记录、独立 classify、手动 index、保留旧目录记录和写入位置。已核验战斗与普通语音以及合并入口。Ruff 和 git diff --check 通过。日志在生成仓库 Index_Creator/StarRail/3.1/refs/index-fields/libs/StarRail。本提交推送并核验 origin/main，无其他实施步骤。原有未跟踪项保持不变。
+
+### 星铁角色恢复 — COMPLETED
+先修复星铁 AvatarConfigLD 角色映射，再按原键重建四语角色列并迁移 #Unknown、？？、？？？ 的已知角色。用户指定重名时覆盖成对成品，本地 Scan_FLAC.py 不提交。
+迁移接入普通整理流水线，在增量核对之前完成。同名成对覆盖。生成器 9a3350c 已推送核验。
+迁移只换角色根目录，原子目录和文件名不变。后续核对复用实际路径。
+main，Voice_Sorting.py、README.md、Indexs 四语 XLSX 和本记录随本次提交推送。PASS 与 HEAD 原版逐行比对 401259 条，每语言仅修正 310 条角色名。隔离 Windows CLI 真实中文包验证覆盖、原结构、无源包迁移、人工修正和跳过。清单中 448 条可识别，1781 条保留。未操作正式音频。日志见本地 build.log，生成器 refs/index-fields/migration/build.log。整理脚本 Ruff 及生成器改动区格式通过，生成器全文件仍有 3 条原有 lint 问题。无剩余开发任务，正常整理即执行迁移。此前本地排查记录和未跟踪文件不提交。
