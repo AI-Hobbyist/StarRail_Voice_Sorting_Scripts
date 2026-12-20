@@ -90,7 +90,7 @@ def classify(folder, group_for):
             tqdm.write(f"跳过缺少唯一音频或目标已存在的台本 {lab}")
             skipped += 1
             continue
-        dest.mkdir(exist_ok=True)
+        dest.mkdir(parents=True, exist_ok=True)
         sound = sources[0]
         target = sound.rename(dest / sound.name)
         try:

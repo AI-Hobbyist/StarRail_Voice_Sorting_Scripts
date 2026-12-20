@@ -66,3 +66,6 @@ main，Voice_Sorting.py、Data/CharacterMap.json、README.md 和本记录随本�
 
 ### 二次整理进度 — COMPLETED
 按用户确认，为 classify 和 index 补充分阶段进度，分类与索引规则不变。main，Voice_Sorting.py、libs/index_xlsx.py、libs/sorted_index.py、README.md 与本记录随本次提交推送。PASS 原生 Windows 隔离 CLI 测试，正式 CHS 100318 行、8 个进度阶段、战斗文件归类和历史保留均通过，Ruff 通过，见 build.log。未修改正式数据，原有本地排查记录、未跟踪项不提交。无剩余步骤。
+
+### 二次分类复用人工目录 — COMPLETED
+main，Voice_Sorting.py、libs/sorted_index.py、README.md 及本记录随本次提交推送。按正式战斗、人工子目录、自动规则排序，保留当前角色。PASS Windows 隔离 EN CLI 修复前未命中，修复后五例通过，Ruff 通过，见 build.log。未改正式数据，保留原有本地排查记录和未跟踪项，无待开发步骤。

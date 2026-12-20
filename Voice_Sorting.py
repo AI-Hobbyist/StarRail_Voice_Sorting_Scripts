@@ -541,6 +541,7 @@ def read_index(path):
 
 def classify_existing(folder, lang):
     records = read_voices(ROOT / "Indexs" / f"{lang}.xlsx", battle=True, progress=tqdm)
+    routes = sorted_index.read_routes(progress=tqdm)
     by_stem = {}
     for key in tqdm(sorted(records), desc="建立文件名索引", unit="条"):
         row = records[key]
@@ -552,6 +553,16 @@ def classify_existing(folder, lang):
         row = records.get(key) if separator else None
         if not row or not row["path"] or safe_name(row["path"]) != stem:
             row = by_stem.get(lab.stem, {"path": lab.stem, "battle": False})
+        if row["battle"]:
+            return BATTLE
+        route = routes.get(lab.name, "").replace("\\", "/")
+        parts = route.split("/")[1:]
+        if parts and parts[0].casefold() != BATTLE.casefold():
+            if all(part.rstrip(" .") and safe_name(part) == part for part in parts):
+                group = Path(*parts)
+                if (lab.parent / group).resolve().is_relative_to(lab.parent.resolve()):
+                    return group
+            tqdm.write(f"忽略无效的整理目录 {lab.name} -> {route}")
         current = dict(
             row, name=lab.parent.name, text=lab.read_text(encoding="utf-8-sig")
         )
