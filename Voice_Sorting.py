@@ -44,6 +44,13 @@ PLACEHOLDER = "带变量语音 - Placeholder"
 MONSTER = "怪物语音 - Monster"
 BATCH = 256
 UNKNOWN_SPEAKERS = ("#Unknown", "？？", "？？？")
+SINGLE_SPEAKER_PATH = re.compile(
+    r"(?:chapter(?:finality\d+|fate|\d+)_(?:\d+|Ag\d+)"
+    r"|companion\d+|archive|side(?:\d+|X)_(?:ld\d+|tp|hzzy|Ag\d+)"
+    r"|vo_ambient_w\d+_(?:v\d+_)?(?:greeting|talk))"
+    r"_([a-z][a-z0-9]*)_\d+(?:_\d+)?(?:_f|_m|_together|_calm)?",
+    re.IGNORECASE,
+)
 VARIABLE = re.compile(r"\{[^{}]+\}|%(?:\d+\$)?[sdif]|\$[A-Za-z_]\w*")
 MARKUP = re.compile(
     r"</?(?:color|size|ruby|rt|i|b|u|s|strong|em|span|font|unbreak)(?:[=\s][^>]*)?/?>",
@@ -74,6 +81,36 @@ def resolve_speaker(row, routes, stem):
 
 def known_speaker(name):
     return bool(name and name not in UNKNOWN_SPEAKERS and not VARIABLE.search(name))
+
+
+def read_character_map():
+    path = ROOT / "Data" / "CharacterMap.json"
+    entries = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(entries, dict):
+        raise TypeError(f"{path} 应为标识到角色名的 JSON 对象")
+    mapping = {}
+    for token, name in entries.items():
+        if (
+            not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", token)
+            or token.lower() in mapping
+            or not isinstance(name, str)
+            or not known_speaker(name)
+            or name != name.strip()
+            or safe_name(name) != name
+        ):
+            raise ValueError(f"{path} 中的角色映射无效：{token!r} -> {name!r}")
+        mapping[token.lower()] = name
+    return mapping
+
+
+def apply_character_map(records, mapping):
+    # Resolve once so migration and incremental export agree on the same folder.
+    for row in records.values():
+        if row["name"] not in UNKNOWN_SPEAKERS:
+            continue
+        match = SINGLE_SPEAKER_PATH.fullmatch(row["path"])
+        if match and (name := mapping.get(match[1].lower())):
+            row["name"] = name
 
 
 def destination(row, routes, key=None):
@@ -567,6 +604,7 @@ def main():
     folders = inputs(parser, folder, args.lang)
     output = args.output.resolve()
     routes = sorted_index.read_routes()
+    character_map = read_character_map()
     for tool in ("vgmstream-cli.exe", "ffmpeg.exe"):
         if not (TOOLS / tool).is_file():
             parser.error(f"Missing {TOOLS / tool}")
@@ -590,6 +628,7 @@ def main():
         for lang, packs in folders.items():
             try:
                 records = read_index(ROOT / "Indexs" / f"{lang}.xlsx")
+                apply_character_map(records, character_map)
                 found = plan(packs, records, lang)
                 missing += export(
                     found, output, records, pool, lang, Path(work), routes
