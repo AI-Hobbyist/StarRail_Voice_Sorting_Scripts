@@ -540,9 +540,9 @@ def read_index(path):
 
 
 def classify_existing(folder, lang):
-    records = read_index(ROOT / "Indexs" / f"{lang}.xlsx")
+    records = read_voices(ROOT / "Indexs" / f"{lang}.xlsx", battle=True, progress=tqdm)
     by_stem = {}
-    for key in sorted(records):
+    for key in tqdm(sorted(records), desc="建立文件名索引", unit="条"):
         row = records[key]
         if row["path"]:
             by_stem.setdefault(safe_name(row["path"]), row)

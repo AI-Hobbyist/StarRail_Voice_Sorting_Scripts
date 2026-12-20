@@ -20,8 +20,8 @@ def add_commands(parser, languages, normalize=None):
         command.add_argument("--lang", type=normalize, choices=languages, required=True)
 
 
-def read_routes():
-    return index_xlsx.read_routes(ROUTES) if ROUTES.exists() else {}
+def read_routes(*, progress=None):
+    return index_xlsx.read_routes(ROUTES, progress=progress) if ROUTES.exists() else {}
 
 
 def record(folder, *, initial=False, routes=None):
@@ -31,7 +31,9 @@ def record(folder, *, initial=False, routes=None):
         return
     found = {}
     conflicts = set()
-    for lab in folder.glob("*/**/*.lab"):
+    for lab in tqdm(
+        folder.glob("*/**/*.lab"), desc="扫描角色台本", unit="条", disable=initial
+    ):
         if not lab.is_file():
             continue
         route = lab.parent.relative_to(folder).as_posix()
@@ -43,11 +45,13 @@ def record(folder, *, initial=False, routes=None):
             return
         raise ValueError(f"未找到角色目录下的 LAB 文件 {folder}")
     if routes is None:
-        routes = read_routes()
+        routes = read_routes(progress=tqdm)
     added = updated = 0
-    for name, route in sorted(found.items()):
+    for name, route in tqdm(
+        sorted(found.items()), desc="合并整理索引", unit="条", disable=initial
+    ):
         if name in conflicts:
-            print(f"跳过目录冲突的同名台本 {name}")
+            tqdm.write(f"跳过目录冲突的同名台本 {name}")
             continue
         if name not in routes:
             added += 1
@@ -57,7 +61,7 @@ def record(folder, *, initial=False, routes=None):
             updated += 1
         routes[name] = route
     if added or updated:
-        index_xlsx.write_routes(ROUTES, routes)
+        index_xlsx.write_routes(ROUTES, routes, progress=None if initial else tqdm)
     marker.touch()
     print(
         f"{folder.name} 整理索引新增 {added}，更新 {updated}，重名跳过 {len(conflicts)}，共 {len(routes)} 条，保存到 {ROUTES}"
@@ -73,7 +77,7 @@ def routed_stem(stem, key, routes):
 
 def classify(folder, group_for):
     """Move pairs within their current speaker folder. Leave existing groups alone."""
-    labs = sorted(folder.glob("*/*.lab"))
+    labs = sorted(tqdm(folder.glob("*/*.lab"), desc="扫描待分类台本", unit="条"))
     moved = skipped = 0
     for lab in tqdm(labs, desc="按规则分子目录", unit="条"):
         group = group_for(lab)

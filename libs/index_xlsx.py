@@ -47,14 +47,20 @@ def _read(path, header):
         book.close()
 
 
-def read_voices(path, *, battle=False):
+def read_voices(path, *, battle=False, progress=None):
     header = BATTLE_HEADER if battle else VOICE_HEADER
     fields = ("name", "path", "text", "battle") if battle else ("name", "path", "text")
-    return {row[0]: dict(zip(fields, row[1:])) for row in _read(path, header)}
+    rows = _read(path, header)
+    if progress:
+        rows = progress(rows, desc=f"读取正式索引 {Path(path).name}", unit="条")
+    return {row[0]: dict(zip(fields, row[1:])) for row in rows}
 
 
-def read_routes(path):
-    return dict(_read(path, ROUTE_HEADER))
+def read_routes(path, *, progress=None):
+    rows = _read(path, ROUTE_HEADER)
+    if progress:
+        rows = progress(rows, desc="读取整理索引", unit="条")
+    return dict(rows)
 
 
 def _write(path, header, rows):
@@ -108,5 +114,8 @@ def write_voices(path, records, *, battle=False):
     _write(path, BATTLE_HEADER if battle else VOICE_HEADER, rows)
 
 
-def write_routes(path, routes):
-    _write(path, ROUTE_HEADER, routes.items())
+def write_routes(path, routes, *, progress=None):
+    rows = routes.items()
+    if progress:
+        rows = progress(rows, desc="写入整理索引", unit="条")
+    _write(path, ROUTE_HEADER, rows)

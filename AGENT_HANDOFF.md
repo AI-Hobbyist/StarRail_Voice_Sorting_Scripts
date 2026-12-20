@@ -63,3 +63,6 @@ main，Voice_Sorting.py、README.md、Indexs 四语 XLSX 和本记录随本次�
 ### 单标识角色映射 — COMPLETED
 按用户要求从 Data 下 JSON 读取角色映射，仅用于单标识文件。保留人工和索引已知角色，排除双标识与重复标识。
 main，Voice_Sorting.py、Data/CharacterMap.json、README.md 和本记录随本次提交推送。PASS 2229 条本地清单新增推断 149 条，双标识、重复标识未命中。隔离真实中文 PCK 验证迁移、覆盖、人工优先及增量跳过。Ruff 和配置错误验证通过，详见 build.log。未改正式音频或索引。文件名推断未经听审。原本地记录和未跟踪文件保留，无待开发项。
+
+### 二次整理进度 — COMPLETED
+按用户确认，为 classify 和 index 补充分阶段进度，分类与索引规则不变。main，Voice_Sorting.py、libs/index_xlsx.py、libs/sorted_index.py、README.md 与本记录随本次提交推送。PASS 原生 Windows 隔离 CLI 测试，正式 CHS 100318 行、8 个进度阶段、战斗文件归类和历史保留均通过，Ruff 通过，见 build.log。未修改正式数据，原有本地排查记录、未跟踪项不提交。无剩余步骤。
