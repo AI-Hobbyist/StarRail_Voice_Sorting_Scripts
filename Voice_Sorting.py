@@ -541,7 +541,7 @@ def read_index(path):
 
 def classify_existing(folder, lang):
     records = read_voices(ROOT / "Indexs" / f"{lang}.xlsx", battle=True, progress=tqdm)
-    routes = sorted_index.read_routes(progress=tqdm)
+    routes = sorted_index.read_routes(lang, progress=tqdm)
     by_stem = {}
     for key in tqdm(sorted(records), desc="建立文件名索引", unit="条"):
         row = records[key]
@@ -605,7 +605,7 @@ def main():
         if not folder.is_dir():
             parser.error(f"找不到对应的语言目录 {folder}")
         if args.command == "index":
-            sorted_index.record(folder)
+            sorted_index.record(folder, args.lang)
         else:
             classify_existing(folder, args.lang)
         return
@@ -616,7 +616,6 @@ def main():
     folder = args.pck_dir.resolve()
     folders = inputs(parser, folder, args.lang)
     output = args.output.resolve()
-    routes = sorted_index.read_routes()
     character_map = read_character_map()
     for tool in ("vgmstream-cli.exe", "ffmpeg.exe"):
         if not (TOOLS / tool).is_file():
@@ -639,6 +638,7 @@ def main():
         Pool(args.jobs) as pool,
     ):
         for lang, packs in folders.items():
+            routes = sorted_index.read_routes(lang)
             try:
                 records = read_index(ROOT / "Indexs" / f"{lang}.xlsx")
                 apply_character_map(records, character_map)
@@ -646,7 +646,7 @@ def main():
                 missing += export(
                     found, output, records, pool, lang, Path(work), routes
                 )
-                sorted_index.record(output / LANG[lang], initial=True, routes=routes)
+                sorted_index.record(output / LANG[lang], lang, initial=True)
             except Exception:
                 logger.exception("%s 整理失败", lang)
                 raise
