@@ -69,3 +69,9 @@ main，Voice_Sorting.py、Data/CharacterMap.json、README.md 和本记录随本�
 
 ### 二次分类复用人工目录 — COMPLETED
 main，Voice_Sorting.py、libs/sorted_index.py、README.md 及本记录随本次提交推送。按正式战斗、人工子目录、自动规则排序，保留当前角色。PASS Windows 隔离 EN CLI 修复前未命中，修复后五例通过，Ruff 通过，见 build.log。未改正式数据，保留原有本地排查记录和未跟踪项，无待开发步骤。
+
+### classify 静默跳过 — COMPLETED
+
+按用户要求，classify 跳过时不再逐条显示路径，结束时汇总已完成的音频和台本对数、已跳过的台本数。保留分类规则和进度条，index 及导出不变。
+main，libs/sorted_index.py、README.md、Voice_Sorting.py 及本记录随本次提交推送，随后核对 origin/main。未改正式索引或音频。原有未跟踪项保留。
+PASS Windows 原生 CLI 隔离对照、Ruff 和 git diff --check。缺音频、双音频、目标重名均无逐条输出，进度保留，文件内容和目录正确。空目录、无需移动和仅跳过也已核验。验证战斗标记优先、复用自定义子目录及无效路径静默回退，旧的本地排查记录不提交。日志见生成仓库 Index_Creator/Genshin/refs/classify-20261225/StarRail/build.log。无剩余开发步骤。

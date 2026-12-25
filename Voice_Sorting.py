@@ -557,12 +557,14 @@ def classify_existing(folder, lang):
             return BATTLE
         route = routes.get(lab.name, "").replace("\\", "/")
         parts = route.split("/")[1:]
-        if parts and parts[0].casefold() != BATTLE.casefold():
-            if all(part.rstrip(" .") and safe_name(part) == part for part in parts):
-                group = Path(*parts)
-                if (lab.parent / group).resolve().is_relative_to(lab.parent.resolve()):
-                    return group
-            tqdm.write(f"忽略无效的整理目录 {lab.name} -> {route}")
+        if (
+            parts
+            and parts[0].casefold() != BATTLE.casefold()
+            and all(part.rstrip(" .") and safe_name(part) == part for part in parts)
+        ):
+            group = Path(*parts)
+            if (lab.parent / group).resolve().is_relative_to(lab.parent.resolve()):
+                return group
         current = dict(
             row, name=lab.parent.name, text=lab.read_text(encoding="utf-8-sig")
         )
