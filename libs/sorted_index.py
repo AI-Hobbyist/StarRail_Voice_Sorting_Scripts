@@ -13,7 +13,7 @@ def add_commands(parser, languages, normalize=None):
     commands = parser.add_subparsers(dest="command")
     for name, help_text in (
         ("classify", "按规则将角色目录中的音频与台本分到子目录"),
-        ("index", "记录当前语言下的角色和子目录，保留未扫描到的旧记录"),
+        ("index", "仅在 Sorted.xlsx 不存在时创建整理索引"),
     ):
         command = commands.add_parser(name, help=help_text, description=help_text)
         command.add_argument("--root", type=Path, required=True, help="导出根目录")
@@ -25,7 +25,11 @@ def read_routes(*, progress=None):
 
 
 def record(folder, *, initial=False, routes=None):
-    """Only an explicit index command can revise previously saved choices."""
+    """Create the shared workbook once across all languages."""
+    if ROUTES.exists():
+        if not initial:
+            print(f"整理索引已存在，按只读方式使用，跳过写入 {ROUTES}")
+        return
     marker = folder / ".sorted-indexed"
     if initial and (marker.exists() or not folder.is_dir()):
         return
@@ -45,26 +49,26 @@ def record(folder, *, initial=False, routes=None):
             return
         raise ValueError(f"未找到角色目录下的 LAB 文件 {folder}")
     if routes is None:
-        routes = read_routes(progress=tqdm)
-    added = updated = 0
+        routes = {}
     for name, route in tqdm(
-        sorted(found.items()), desc="合并整理索引", unit="条", disable=initial
+        sorted(found.items()), desc="生成整理索引", unit="条", disable=initial
     ):
         if name in conflicts:
             tqdm.write(f"跳过目录冲突的同名台本 {name}")
             continue
-        if name not in routes:
-            added += 1
-        elif initial or routes[name] == route:
-            continue
-        else:
-            updated += 1
         routes[name] = route
-    if added or updated:
+    if not routes:
+        return
+    try:
         index_xlsx.write_routes(ROUTES, routes, progress=None if initial else tqdm)
+    except FileExistsError:
+        if not ROUTES.exists():
+            raise
+        print(f"整理索引已存在，跳过写入 {ROUTES}")
+        return
     marker.touch()
     print(
-        f"{folder.name} 整理索引新增 {added}，更新 {updated}，重名跳过 {len(conflicts)}，共 {len(routes)} 条，保存到 {ROUTES}"
+        f"{folder.name} 整理索引已创建，重名跳过 {len(conflicts)}，共 {len(routes)} 条，保存到 {ROUTES}"
     )
 
 
