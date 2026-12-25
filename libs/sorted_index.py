@@ -13,7 +13,7 @@ def add_commands(parser, languages, normalize=None):
     commands = parser.add_subparsers(dest="command")
     for name, help_text in (
         ("classify", "按规则将角色目录中的音频与台本分到子目录"),
-        ("index", "仅在 Sorted.xlsx 不存在时创建整理索引"),
+        ("index", "创建整理索引或补全已有索引中角色名全为问号的目录"),
     ):
         command = commands.add_parser(name, help=help_text, description=help_text)
         command.add_argument("--root", type=Path, required=True, help="导出根目录")
@@ -24,11 +24,15 @@ def read_routes(*, progress=None):
     return index_xlsx.read_routes(ROUTES, progress=progress) if ROUTES.exists() else {}
 
 
+def _unknown_speaker(route):
+    speaker = route.replace("\\", "/").split("/", 1)[0].strip()
+    return bool(speaker) and not speaker.strip("?？")
+
+
 def record(folder, *, initial=False, routes=None):
-    """Create the shared workbook once across all languages."""
-    if ROUTES.exists():
-        if not initial:
-            print(f"整理索引已存在，按只读方式使用，跳过写入 {ROUTES}")
+    """Only manual indexing may resolve unknown speakers in an existing workbook."""
+    existing = ROUTES.exists()
+    if existing and initial:
         return
     marker = folder / ".sorted-indexed"
     if initial and (marker.exists() or not folder.is_dir()):
@@ -48,7 +52,12 @@ def record(folder, *, initial=False, routes=None):
         if initial:
             return
         raise ValueError(f"未找到角色目录下的 LAB 文件 {folder}")
-    if routes is None:
+    expected_mtime = None
+    updated = 0
+    if existing:
+        expected_mtime = ROUTES.stat().st_mtime_ns
+        routes = read_routes(progress=tqdm)
+    elif routes is None:
         routes = {}
     for name, route in tqdm(
         sorted(found.items()), desc="生成整理索引", unit="条", disable=initial
@@ -56,15 +65,30 @@ def record(folder, *, initial=False, routes=None):
         if name in conflicts:
             tqdm.write(f"跳过目录冲突的同名台本 {name}")
             continue
+        if existing:
+            if not _unknown_speaker(routes.get(name, "")) or _unknown_speaker(route):
+                continue
+            updated += 1
         routes[name] = route
+    if existing and not updated:
+        print(f"{folder.name} 无需补录，重名跳过 {len(conflicts)}，整理索引未修改")
+        return
     if not routes:
         return
     try:
-        index_xlsx.write_routes(ROUTES, routes, progress=None if initial else tqdm)
+        index_xlsx.write_routes(
+            ROUTES,
+            routes,
+            progress=None if initial else tqdm,
+            expected_mtime=expected_mtime,
+        )
     except FileExistsError:
         if not ROUTES.exists():
             raise
         print(f"整理索引已存在，跳过写入 {ROUTES}")
+        return
+    if existing:
+        print(f"{folder.name} 已补录 {updated} 条，重名跳过 {len(conflicts)}")
         return
     marker.touch()
     print(
